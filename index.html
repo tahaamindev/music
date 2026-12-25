@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0d10">
+<link rel="preconnect" href="https://bvgiaiegsufocyuqxmxg.supabase.co" crossorigin>
+<link rel="preconnect" href="https://i.ytimg.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2334d399'/%3E%3Cpath d='M13 22a3 3 0 1 1-2-2.8V9l11-2v12a3 3 0 1 1-2-2.8V11l-7 1.3z' fill='%23071510'/%3E%3C/svg%3E">
 <title>T Music</title>
 <style>
@@ -21,6 +24,23 @@ svg.i{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 svg.i.f{fill:currentColor;stroke:none}
 .hide{display:none!important}
 *{scrollbar-width:thin;scrollbar-color:var(--s3) transparent}
+
+/* ---------- loader ---------- */
+.app-loader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:var(--bg);transition:opacity .4s ease,visibility .4s ease}
+.app-loader.gone{opacity:0;visibility:hidden;pointer-events:none}
+.loader-ring{width:112px;height:112px;border-radius:50%;display:grid;place-items:center;position:relative}
+.loader-ring::before,.loader-ring::after{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid transparent;border-top-color:var(--a);border-right-color:var(--a);animation:spin 1s cubic-bezier(.55,.15,.45,.85) infinite;filter:drop-shadow(0 0 10px color-mix(in srgb,var(--a) 35%,transparent))}
+.loader-ring::after{inset:14px;border-top-color:color-mix(in srgb,var(--a) 28%,transparent);border-right-color:color-mix(in srgb,var(--a) 28%,transparent);border-left-color:transparent;border-bottom-color:transparent;animation-direction:reverse;animation-duration:1.5s;filter:none}
+.loader{display:flex;align-items:flex-end;gap:5px;height:34px}
+.loader span{width:6px;height:8px;border-radius:99px;background:var(--a);box-shadow:0 0 14px color-mix(in srgb,var(--a) 60%,transparent);animation:eq .9s ease-in-out infinite}
+.loader span:nth-child(2){animation-delay:.1s}
+.loader span:nth-child(3){animation-delay:.2s}
+.loader span:nth-child(4){animation-delay:.3s}
+.loader span:nth-child(5){animation-delay:.4s}
+.loader-text{font-size:11px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);animation:pulse 1.6s ease-in-out infinite}
+@keyframes eq{0%,100%{height:8px;opacity:.35}50%{height:34px;opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
 
 /* ---------- shell ---------- */
 .app{height:100vh;height:100dvh;display:grid;grid-template-columns:212px minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--bar);grid-template-areas:"side main" "bar bar"}
@@ -196,6 +216,12 @@ kbd{background:var(--s3);border-radius:4px;padding:0 5px;font-size:11px}
 </style>
 </head>
 <body>
+<div id="appLoader" class="app-loader" aria-label="Loading" role="status">
+  <div class="loader-ring">
+    <div class="loader"><span></span><span></span><span></span><span></span><span></span></div>
+  </div>
+  <div class="loader-text">Loading your music</div>
+</div>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></symbol>
 <symbol id="i-lib" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
@@ -298,7 +324,6 @@ kbd{background:var(--s3);border-radius:4px;padding:0 5px;font-size:11px}
 <input type="file" id="importFile" accept=".json,application/json" class="hide">
 <input type="file" id="coverFile" accept="image/*" class="hide">
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (()=>{'use strict';
 const $=i=>document.getElementById(i),$$=s=>document.querySelectorAll(s);
@@ -322,6 +347,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=n=>!Number.isFinite(n)||n<0?'0:00':Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
 const icon=(n,f)=>`<svg class="i${f?' f':''}"><use href="#i-${n}"/></svg>`;
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3000)}
+function hideLoader(){const l=$('appLoader');if(!l||l.classList.contains('gone'))return;l.classList.add('gone');setTimeout(()=>l.remove(),400)}
 function videoId(raw){try{const u=new URL(String(raw).trim()),h=u.hostname.toLowerCase().replace(/^www\./,'');let v='';
  if(h==='youtu.be')v=u.pathname.split('/').filter(Boolean)[0]||'';
  else if(['youtube.com','m.youtube.com','music.youtube.com','youtube-nocookie.com'].includes(h)){
@@ -348,9 +374,11 @@ async function loadSharedCloud(){if(!supabase)return;cloudReady=false;setCloudSt
  applyTheme();render();paintTime();cloudReady=true;
  if(data&&data.data&&Array.isArray(data.data.songs))setCloudStatus('Shared cloud library',true);
  else {setCloudStatus('Creating shared library…');await syncCloud();}
- }catch(e){console.error('Cloud load:',e);setCloudStatus('Cloud unavailable');toast('Could not load shared library: '+(e.message||'Check Supabase setup.'))}finally{suppressCloud=false}}
+ }catch(e){console.error('Cloud load:',e);setCloudStatus('Cloud unavailable');toast('Could not load shared library: '+(e.message||'Check Supabase setup.'))}finally{suppressCloud=false;hideLoader()}}
 function accountModal(){openModal('Shared cloud library',`<div class="setting"><b>One shared library</b><p>No accounts or login. Everyone opening this website sees and edits the same music library.</p><span class="cloud-pill">${cloudReady?'Connected to Supabase':'Connecting…'}</span></div><div class="foot"><button class="btn" data-do="syncNow">Sync now</button><button class="btn p" data-do="close">Done</button></div>`)}
-async function initSupabase(){if(!SUPABASE_URL.startsWith('https://')||SUPABASE_ANON_KEY.startsWith('YOUR_')||!window.supabase?.createClient){setCloudStatus('Setup required');return}try{supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);await loadSharedCloud()}catch(e){console.error('Supabase init:',e);setCloudStatus('Connection error')}}
+function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const s=document.createElement('script');s.src=src;s.onload=()=>res();s.onerror=()=>rej(new Error('Failed to load '+src));document.head.appendChild(s)})}
+async function initSupabase(){if(!SUPABASE_URL.startsWith('https://')||SUPABASE_ANON_KEY.startsWith('YOUR_')){setCloudStatus('Setup required');hideLoader();return}
+ try{if(!window.supabase?.createClient)await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);await loadSharedCloud()}catch(e){console.error('Supabase init:',e);setCloudStatus('Connection error');hideLoader()}}
 function updateAccountLabel(){const e=$('accountLabel');if(e)e.textContent='Shared Library'}
 function cleanLibrary(){const uniq=a=>[...new Set(a)].filter(x=>M.has(x));
  S.queue=uniq(S.queue);S.playlists.forEach(p=>p.songs=uniq(p.songs));S.history=S.history.filter(h=>M.has(h.id)).slice(0,300);
@@ -737,6 +765,7 @@ addEventListener('pagehide',()=>{clearTimeout(saveT);flush()});
 
 /* ---------- init ---------- */
 load();applyTheme();closeNp();render();paintTime();updateAccountLabel();
+setTimeout(hideLoader,10000);
 initSupabase();
 if(S.current){setStatus('Press play to resume');media(songBy(S.current))}
 api();
