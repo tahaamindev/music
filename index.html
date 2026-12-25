@@ -158,6 +158,11 @@ kbd{background:var(--s3);border-radius:4px;padding:0 5px;font-size:11px}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .tabs{display:none}
 
+/* ---------- account / cloud ---------- */
+.cloud-pill{font-size:10px;color:var(--muted);white-space:nowrap;padding:4px 8px;border:1px solid var(--line);border-radius:99px}
+.cloud-pill.ok{color:var(--a);border-color:color-mix(in srgb,var(--a) 40%,var(--line))}
+.auth-note{font-size:11px;color:var(--muted);line-height:1.55;margin-top:8px}
+.auth-email{overflow-wrap:anywhere;color:var(--a)}
 /* ---------- responsive ---------- */
 @media(max-width:1000px){
  .app{grid-template-columns:180px minmax(0,1fr)}
@@ -226,7 +231,8 @@ kbd{background:var(--s3);border-radius:4px;padding:0 5px;font-size:11px}
  <main>
   <div class="top">
    <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Search songs, artists, playlists, lyrics" aria-label="Search"></label>
-   <span class="grow"></span><span id="bg"></span>
+   <span class="grow"></span><span id="cloudStatus" class="cloud-pill">Cloud setup required</span><span id="bg"></span>
+   <button class="btn" data-do="account" title="Shared cloud library"><span id="accountLabel">Shared Library</span></button>
    <button class="btn" data-do="bulk" title="Bulk add"><svg class="i"><use href="#i-bulk"/></svg><span>Bulk add</span></button>
    <button class="btn p" data-do="add" title="Add song"><svg class="i"><use href="#i-plus"/></svg><span>Add song</span></button>
    <button class="ib" data-do="settings" title="Settings" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
@@ -292,10 +298,15 @@ kbd{background:var(--s3);border-radius:4px;padding:0 5px;font-size:11px}
 <input type="file" id="importFile" accept=".json,application/json" class="hide">
 <input type="file" id="coverFile" accept="image/*" class="hide">
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (()=>{'use strict';
 const $=i=>document.getElementById(i),$$=s=>document.querySelectorAll(s);
 const KEY='echovault-organized-v2',BACKUP='tmusic-auto-backup-v1',PAGE=60;
+// Add your Supabase project URL and anon/public key here. Never use a service_role key in this file.
+const SUPABASE_URL='https://bvgiaiegsufocyuqxmxg.supabase.co/rest/v1/';
+const SUPABASE_ANON_KEY='sb_publishable_Hge97eouadMCu5ILTX_c_w_IT0F9T7K';
+let supabase=null,cloudReady=false,cloudTimer=null,cloudBusy=false,suppressCloud=false;
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const S={songs:[],playlists:[],queue:[],history:[],current:null,pos:0,dur:0,
  view:'home',tab:'all',pl:null,sort:'added',limit:PAGE,q:'',npTab:'queue',lyrEdit:false,
@@ -327,8 +338,20 @@ const BADTXT={embed:'Embedding disabled by owner',gone:'Removed or private',err:
 
 /* ---------- storage ---------- */
 function snapshot(){return{songs:S.songs,playlists:S.playlists,queue:S.queue,history:S.history,current:S.current,pos:S.pos,view:S.view,tab:S.tab,pl:S.pl,sort:S.sort,shuffle:S.shuffle,repeat:S.repeat,muted:S.muted,volume:S.volume,speed:S.speed,audioOnly:S.audioOnly,accent:S.accent,mode:S.mode,savedAt:new Date().toISOString()}}
-function flush(){if(!ls.set(KEY,JSON.stringify(snapshot())))toast('Storage is full or blocked. Export a backup.')}
+function flush(){if(!ls.set(KEY,JSON.stringify(snapshot())))toast('Storage is full or blocked. Export a backup.');if(cloudReady&&!suppressCloud)queueCloudSync()}
 function save(){clearTimeout(saveT);saveT=setTimeout(flush,250)}
+function setCloudStatus(label,ok=false){const e=$('cloudStatus');if(e){e.textContent=label;e.classList.toggle('ok',!!ok)}}
+function queueCloudSync(){if(!supabase||!cloudReady)return;clearTimeout(cloudTimer);setCloudStatus('Sync pending');cloudTimer=setTimeout(syncCloud,900)}
+async function syncCloud(){if(!supabase||!cloudReady||cloudBusy)return;cloudBusy=true;setCloudStatus('Syncing…');try{const payload={id:1,data:snapshot(),updated_at:new Date().toISOString()};const {error}=await supabase.from('tmusic_shared_library').upsert(payload,{onConflict:'id'});if(error)throw error;setCloudStatus('Cloud synced',true)}catch(e){console.error('Supabase sync:',e);setCloudStatus('Sync failed');toast('Cloud sync failed: '+(e.message||'Check Supabase settings.'))}finally{cloudBusy=false}}
+async function loadSharedCloud(){if(!supabase)return;cloudReady=false;setCloudStatus('Loading shared library…');try{const {data,error}=await supabase.from('tmusic_shared_library').select('data').eq('id',1).maybeSingle();if(error)throw error;
+ if(data&&data.data&&Array.isArray(data.data.songs)){suppressCloud=true;hydrate(data.data);for(const k of ['current','view','tab','pl','sort','shuffle','muted','volume','speed','accent','mode','pos'])if(data.data[k]!==undefined)S[k]=data.data[k];S.repeat=['off','all','one'].includes(data.data.repeat)?data.data.repeat:'off';S.audioOnly=data.data.audioOnly!==false;cleanLibrary();ls.set(KEY,JSON.stringify(snapshot()));}
+ applyTheme();render();paintTime();cloudReady=true;
+ if(data&&data.data&&Array.isArray(data.data.songs))setCloudStatus('Shared cloud library',true);
+ else {setCloudStatus('Creating shared library…');await syncCloud();}
+ }catch(e){console.error('Cloud load:',e);setCloudStatus('Cloud unavailable');toast('Could not load shared library: '+(e.message||'Check Supabase setup.'))}finally{suppressCloud=false}}
+function accountModal(){openModal('Shared cloud library',`<div class="setting"><b>One shared library</b><p>No accounts or login. Everyone opening this website sees and edits the same music library.</p><span class="cloud-pill">${cloudReady?'Connected to Supabase':'Connecting…'}</span></div><div class="foot"><button class="btn" data-do="syncNow">Sync now</button><button class="btn p" data-do="close">Done</button></div>`)}
+async function initSupabase(){if(!SUPABASE_URL.startsWith('https://')||SUPABASE_ANON_KEY.startsWith('YOUR_')||!window.supabase?.createClient){setCloudStatus('Setup required');return}try{supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);await loadSharedCloud()}catch(e){console.error('Supabase init:',e);setCloudStatus('Connection error')}}
+function updateAccountLabel(){const e=$('accountLabel');if(e)e.textContent='Shared Library'}
 function cleanLibrary(){const uniq=a=>[...new Set(a)].filter(x=>M.has(x));
  S.queue=uniq(S.queue);S.playlists.forEach(p=>p.songs=uniq(p.songs));S.history=S.history.filter(h=>M.has(h.id)).slice(0,300);
  if(!M.has(S.current)){S.current=null;S.pos=0}}
@@ -606,6 +629,7 @@ function playlistMenu(p){openModal(p.name,`<div class="menu">${item('rename','Re
   save();closeModal();render()}}
 function settingsModal(){const bad=S.songs.filter(s=>s.bad).length;
  openModal('Settings',`
+ <div class="setting"><b>Shared Cloud Library</b><p>No login and no separate users. The same library is shared across every device that opens this website. Anyone with access to the site can add, edit or delete its contents.</p><div class="actions"><button class="btn p" data-do="account">Cloud library status</button><button class="btn" data-do="syncNow" ${cloudReady?'':'disabled'}>Sync now</button></div></div>
  <div class="setting"><b>Appearance</b><p>Accent color and dark or light mode.</p><div class="actions">${Object.entries(ACCENTS).map(([n,c])=>`<button class="dot" style="--c:${c}" data-accent="${c}" title="${n}" aria-label="${n}" aria-pressed="${S.accent===c}"></button>`).join('')}<input type="color" id="custom" value="${esc(S.accent)}" title="Custom accent"><button class="btn" data-do="mode">${S.mode==='dark'?'Light':'Dark'} mode</button></div></div>
  <div class="setting"><b>Backup</b><p>Export or merge songs, playlists, favorites and history as JSON. Duplicates are skipped.</p><div class="actions"><button class="btn p" data-do="export">Export backup</button><button class="btn" data-do="import">Import</button></div></div>
  <div class="setting"><b>Local snapshot</b><p>A restore point kept in this browser only. Export a file for real safety.</p><div class="actions"><button class="btn" data-do="snap">Save snapshot</button><button class="btn" data-do="restore">Restore snapshot</button></div></div>
@@ -639,7 +663,8 @@ $('coverFile').onchange=e=>{const f=e.target.files[0],p=plOf(coverFor);e.target.
 const openNp=tab=>{if(tab){S.npTab=tab;renderPanel()}$('np').classList.add('show');$('np').inert=false};
 const closeNp=()=>{$('np').classList.remove('show');$('np').inert=true};
 const actions={
- add:()=>songModal(),bulk:bulkModal,settings:settingsModal,close:closeModal,np:()=>openNp(),closeNp,
+ add:()=>songModal(),bulk:bulkModal,settings:settingsModal,account:accountModal,close:closeModal,np:()=>openNp(),closeNp,
+ async syncNow(){if(!supabase)return toast('Supabase is not configured.');if(!cloudReady)return toast('Cloud library is still loading.');await syncCloud();},
  queue:()=>openNp('queue'),toggle,next:()=>nextSong(),prev:prevSong,back5:()=>seekTo(S.pos-5),fwd5:()=>seekTo(S.pos+5),
  shuffle(){S.shuffle=!S.shuffle;S.played=new Set([S.current]);renderControls();save();toast('Shuffle '+(S.shuffle?'on':'off'))},
  repeat(){S.repeat={off:'all',all:'one',one:'off'}[S.repeat];renderControls();save();toast('Repeat: '+S.repeat)},
@@ -711,7 +736,8 @@ document.addEventListener('keydown',e=>{
 addEventListener('pagehide',()=>{clearTimeout(saveT);flush()});
 
 /* ---------- init ---------- */
-load();applyTheme();closeNp();render();paintTime();
+load();applyTheme();closeNp();render();paintTime();updateAccountLabel();
+initSupabase();
 if(S.current){setStatus('Press play to resume');media(songBy(S.current))}
 api();
 setTimeout(()=>enqueueTitles(S.songs.filter(s=>s.auto)),1500);
