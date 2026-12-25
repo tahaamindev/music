@@ -304,7 +304,7 @@ kbd{background:var(--s3);border-radius:4px;padding:0 5px;font-size:11px}
 const $=i=>document.getElementById(i),$$=s=>document.querySelectorAll(s);
 const KEY='echovault-organized-v2',BACKUP='tmusic-auto-backup-v1',PAGE=60;
 // Add your Supabase project URL and anon/public key here. Never use a service_role key in this file.
-const SUPABASE_URL='https://bvgiaiegsufocyuqxmxg.supabase.co/rest/v1/';
+const SUPABASE_URL='https://bvgiaiegsufocyuqxmxg.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_Hge97eouadMCu5ILTX_c_w_IT0F9T7K';
 let supabase=null,cloudReady=false,cloudTimer=null,cloudBusy=false,suppressCloud=false;
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
